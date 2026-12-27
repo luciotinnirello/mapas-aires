@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b4f6c">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<title>Mis Visitas</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--azul:#0b4f6c;--fondo:#f2f6f8;--carta:#fff;--texto:#15262e;--suave:#566a74;--linea:#d3dee3;
+--hecho:#1b7f4b;--pendiente:#b85c00;--volver:#b3261e}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{font:16px/1.4 system-ui,sans-serif;color:var(--texto);background:var(--fondo);display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:10px;padding:8px 14px;background:#e1ebef}
+button.pri{background:var(--azul);color:#fff;font-weight:600}
+button.mal{background:#fbe5e3;color:var(--volver)}
+:focus-visible{outline:3px solid #3aa6d0;outline-offset:2px}
+input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--linea);border-radius:10px;background:#fff}
+header{background:var(--azul);padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;gap:8px}
+header input{border:0;min-width:0}
+header button{background:#fff;color:var(--azul);font-weight:600}
+main{flex:1;position:relative;min-height:0}
+#mapa,#lista,#datos{position:absolute;inset:0}
+#mapa{z-index:0;background:#dde7eb}
+#lista,#datos{overflow:auto;padding:14px;background:var(--fondo)}
+#resultados{position:absolute;z-index:20;left:8px;right:8px;top:8px;background:var(--carta);border-radius:12px;box-shadow:0 6px 24px #0004;max-height:70%;overflow:auto;padding:6px}
+#resultados button{display:block;width:100%;text-align:left;background:none;border-radius:8px}
+#resultados button+button{border-top:1px solid var(--linea)}
+#resultados p{margin:10px}
+#acciones{position:absolute;z-index:10;left:12px;right:12px;bottom:26px;display:flex;pointer-events:none}
+#acciones button{pointer-events:auto;flex:1;min-height:54px;box-shadow:0 4px 14px #0005;font-size:17px}
+#sinmapa{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:30px;color:var(--suave)}
+nav{display:flex;background:var(--carta);border-top:1px solid var(--linea);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border-radius:0;min-height:54px;color:var(--suave)}
+nav button[aria-current=page]{color:var(--azul);font-weight:700;box-shadow:inset 0 3px var(--azul)}
+.filtros{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.filtros input{grid-column:1/-1}
+.carta{background:var(--carta);border:1px solid var(--linea);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.carta h3{margin:0;font-size:17px;overflow-wrap:anywhere}
+.carta p{margin:3px 0;color:var(--suave);overflow-wrap:anywhere}
+.carta .nota{color:var(--texto);white-space:pre-wrap}
+.fila{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fila>*{flex:1 1 auto}
+a.boton{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border-radius:10px;background:#e1ebef;color:var(--azul);text-decoration:none;font-weight:600}
+.estado{font-weight:700}.hecho{color:var(--hecho)}.pendiente{color:var(--pendiente)}.volver{color:var(--volver)}
+dialog{border:0;padding:0;width:100%;max-width:560px;margin:auto auto 0;max-height:92dvh;border-radius:18px 18px 0 0;color:var(--texto)}
+dialog::backdrop{background:#0007}
+.hoja{padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.hoja h2,#datos h2{margin:0 0 10px;font-size:20px}
+label{display:block;font-size:14px;color:var(--suave);margin-bottom:10px}
+label input,label select,label textarea{display:block;margin-top:3px;font-size:16px;color:var(--texto)}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dos>*{min-width:0}
+#aviso{position:fixed;z-index:50;left:16px;right:16px;bottom:100px;background:#15262e;color:#fff;border-radius:10px;padding:12px 16px;text-align:center;pointer-events:none}
+.pin{width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 1px 5px #0008}
+.pin.hecho{background:var(--hecho)}.pin.pendiente{background:var(--pendiente)}.pin.volver{background:var(--volver)}
+</style>
+</head>
+<body>
+<header>
+  <input id="q" type="search" enterkeyhint="search" placeholder="Calle, número y ciudad" aria-label="Buscar dirección">
+  <button id="buscar">Buscar</button>
+</header>
+<main>
+  <section id="vmapa">
+    <div id="mapa"></div>
+    <div id="sinmapa" hidden>No se pudo cargar el mapa. Revisá la conexión y volvé a abrir la app. Tus visitas siguen en la lista.</div>
+    <div id="acciones"><button class="pri" id="aca">Marcar donde estoy</button></div>
+  </section>
+  <section id="lista" hidden>
+    <div class="filtros">
+      <input id="filtro" type="search" placeholder="Buscar cliente, calle o nota" aria-label="Buscar en mis visitas">
+      <select id="festado" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="pendiente">Pendiente</option><option value="hecho">Hecho</option><option value="volver">Hay que volver</option></select>
+      <select id="ftrabajo" aria-label="Filtrar por trabajo"><option value="">Todos los trabajos</option></select>
+    </div>
+    <p id="cuenta" aria-live="polite"></p>
+    <div id="cartas"></div>
+  </section>
+  <section id="datos" hidden>
+    <div class="carta"><h2>Copia de seguridad</h2>
+      <p>Las visitas se guardan solo en este celular. Si borrás los datos del navegador o cambiás de equipo, se pierden: guardá una copia seguido.</p>
+      <p id="ultima"></p>
+      <div class="fila"><button class="pri" id="exportar">Guardar copia</button><button id="importar">Recuperar copia</button></div>
+      <input id="archivo" type="file" accept=".json,application/json" hidden></div>
+    <div class="carta"><h2>Planilla</h2><p>Descargá todas las visitas para abrirlas en Excel o Google Sheets.</p>
+      <div class="fila"><button id="csv">Descargar planilla</button></div></div>
+  </section>
+  <div id="resultados" hidden></div>
+</main>
+<nav>
+  <button data-v="vmapa" aria-current="page">Mapa</button>
+  <button data-v="lista">Visitas</button>
+  <button data-v="datos">Copia</button>
+</nav>
+<dialog id="dlg"><form class="hoja" id="form">
+  <h2 id="titulo">Nueva visita</h2>
+  <label>Dirección<input name="direccion" required maxlength="200"></label>
+  <div class="dos"><label>Cliente<input name="cliente" maxlength="100"></label>
+  <label>Teléfono<input name="telefono" type="tel" placeholder="Sin 0 ni 15" maxlength="30"></label></div>
+  <div class="dos"><label>Trabajo<select name="trabajo"></select></label>
+  <label>Estado<select name="estado"><option value="hecho">Hecho</option><option value="pendiente">Pendiente</option><option value="volver">Hay que volver</option></select></label></div>
+  <label>Fecha<input name="fecha" type="date" required></label>
+  <label>Notas<textarea name="notas" rows="3" maxlength="1000" placeholder="Equipo, frigorías, piso, materiales…"></textarea></label>
+  <div class="fila"><button type="button" id="cancelar">Cancelar</button><button class="pri">Guardar</button></div>
+</form></dialog>
+<dialog id="det"><div class="hoja" id="detalle"></div></dialog>
+<div id="aviso" role="status" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), CLAVE="mis-visitas-v1", CLAVE_COPIA="mis-visitas-copia";
+const ESTADOS={hecho:"Hecho",pendiente:"Pendiente",volver:"Hay que volver"};
+const TRABAJOS=["Instalación","Mantenimiento","Reparación","Desinstalación","Presupuesto","Otro"];
+let visitas=[], actual=null, mapa=null, capa=null, timerAviso, pedidoDir=0;
+
+function avisar(t){$("aviso").textContent=t;$("aviso").hidden=false;clearTimeout(timerAviso);timerAviso=setTimeout(()=>$("aviso").hidden=true,3500)}
+function el(tag,texto,clase){const e=document.createElement(tag);if(texto!=null)e.textContent=texto;if(clase)e.className=clase;return e}
+function boton(texto,fn,clase){const b=el("button",texto,clase);b.type="button";b.onclick=fn;return b}
+function enlace(texto,url){const a=el("a",texto,"boton");a.href=url;if(url.startsWith("http")){a.target="_blank";a.rel="noopener"}return a}
+function hoy(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function fechaLinda(f){return f.split("-").reverse().join("/")}
+function nuevoId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+
+// Valida cada visita, tanto lo guardado como lo que viene de una copia
+function limpiar(v){
+  if(!v||typeof v!=="object"||v.lat==null||v.lon==null)return null;
+  const lat=Number(v.lat),lon=Number(v.lon);
+  if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180))return null;
+  const s=(x,n)=>typeof x==="string"?x.slice(0,n):"";
+  return{id:s(v.id,40)||nuevoId(),lat,lon,direccion:s(v.direccion,200)||"Sin dirección",cliente:s(v.cliente,100),telefono:s(v.telefono,30),
+    trabajo:TRABAJOS.includes(v.trabajo)?v.trabajo:"Otro",estado:Object.hasOwn(ESTADOS,v.estado)?v.estado:"hecho",
+    fecha:/^\d{4}-\d\d-\d\d$/.test(v.fecha)?v.fecha:hoy(),notas:s(v.notas,1000)};
+}
+function guardar(nuevas){
+  try{localStorage.setItem(CLAVE,JSON.stringify(nuevas))}catch(e){avisar("No se pudo guardar en el celular");return false}
+  visitas=nuevas;dibujar();return true;
+}
+function leer(){
+  const crudo=localStorage.getItem(CLAVE);if(!crudo)return;
+  try{visitas=JSON.parse(crudo).map(limpiar).filter(Boolean)}
+  catch(e){localStorage.setItem(CLAVE+"-danado",crudo);avisar("Los datos guardados están dañados. Recuperá una copia.")}
+}
+
+// ---------- Mapa ----------
+function iniciarMapa(){
+  if(!window.L){$("sinmapa").hidden=false;return}
+  mapa=L.map("mapa").setView([-34.6,-60.5],6);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(mapa);
+  capa=L.layerGroup().addTo(mapa);
+  mapa.on("click",e=>nuevaEn(e.latlng.lat,e.latlng.lng));
+  if(visitas.length)mapa.fitBounds(visitas.map(v=>[v.lat,v.lon]),{padding:[50,50],maxZoom:15});
+}
+function dibujar(){
+  if(capa){capa.clearLayers();
+    for(const v of visitas){
+      const m=L.marker([v.lat,v.lon],{icon:L.divIcon({className:"",html:'<div class="pin '+v.estado+'"></div>',iconSize:[24,24],iconAnchor:[12,28]}),draggable:true,alt:v.direccion,title:v.direccion});
+      m.on("click",()=>verDetalle(v.id));
+      m.on("dragend",()=>{const p=m.getLatLng();
+        if(confirm("¿Mover la marca de "+v.direccion+" a este lugar?")&&guardar(visitas.map(x=>x.id===v.id?{...x,lat:p.lat,lon:p.lng}:x)))avisar("Marca movida");
+        else dibujar()});
+      m.addTo(capa);
+    }}
+  dibujarLista();
+}
+function vista(id){
+  for(const v of["vmapa","lista","datos"])$(v).hidden=v!==id;
+  document.querySelectorAll("nav button").forEach(b=>b.dataset.v===id?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+  $("resultados").hidden=true;
+  if(id==="vmapa"&&mapa)mapa.invalidateSize();
+  if(id==="datos"){const c=localStorage.getItem(CLAVE_COPIA);$("ultima").textContent=c?"Última copia: "+fechaLinda(c):"Todavía no guardaste ninguna copia."}
+}
+
+// ---------- Direcciones ----------
+async function pedir(url){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+  try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}
+}
+// Datos oficiales argentinos (Georef) y OpenStreetMap, combinados
+async function buscarDireccion(q){
+  const e=encodeURIComponent(q);
+  const [g,o]=await Promise.allSettled([
+    pedir("https://apis.datos.gob.ar/georef/api/direcciones?max=5&direccion="+e),
+    pedir("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=ar&accept-language=es&q="+e)]);
+  if(g.status==="rejected"&&o.status==="rejected")throw Error("sin conexión");
+  const r=[];
+  if(g.status==="fulfilled")for(const d of g.value.direcciones||[])if(d.ubicacion&&d.ubicacion.lat!=null&&d.ubicacion.lon!=null)r.push({nombre:d.nomenclatura,lat:d.ubicacion.lat,lon:d.ubicacion.lon});
+  if(o.status==="fulfilled")for(const d of o.value||[])r.push({nombre:d.display_name,lat:+d.lat,lon:+d.lon});
+  return r;
+}
+async function buscar(){
+  const q=$("q").value.trim();if(!q||$("buscar").disabled)return;
+  $("q").blur();vista("vmapa");
+  const caja=$("resultados");caja.replaceChildren(el("p","Buscando…"));caja.hidden=false;$("buscar").disabled=true;
+  try{
+    const r=await buscarDireccion(q);caja.replaceChildren();
+    if(!r.length)caja.append(el("p","No encontré esa dirección. Probá agregando la ciudad, o tocá el lugar en el mapa."));
+    for(const x of r)caja.append(boton(x.nombre,()=>{caja.hidden=true;$("q").value="";if(mapa)mapa.setView([x.lat,x.lon],17);abrirForm({lat:x.lat,lon:x.lon,direccion:x.nombre})}));
+  }catch(e){caja.replaceChildren(el("p","No se pudo buscar. Revisá la conexión."))}
+  caja.append(boton("Cerrar",()=>caja.hidden=true));
+  setTimeout(()=>$("buscar").disabled=false,1000);
+}
+async function nuevaEn(lat,lon){
+  $("resultados").hidden=true;
+  abrirForm({lat,lon,direccion:""});
+  const campo=$("form").elements.direccion,n=++pedidoDir;campo.placeholder="Buscando la dirección…";
+  let nombre="";
+  try{const d=await pedir("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=es&lat="+lat+"&lon="+lon);
+    const a=d.address||{};nombre=[[a.road,a.house_number].filter(Boolean).join(" "),a.city||a.town||a.village||a.suburb].filter(Boolean).join(", ")||d.display_name||""}catch(e){}
+  if(n!==pedidoDir||!$("dlg").open)return;
+  campo.placeholder="Escribí la dirección";
+  if(!campo.value)campo.value=nombre.slice(0,200);
+}
+function marcarAca(){
+  if(!navigator.geolocation)return avisar("Este navegador no permite usar la ubicación");
+  const b=$("aca");b.disabled=true;b.textContent="Buscando ubicación…";
+  const fin=()=>{b.disabled=false;b.textContent="Marcar donde estoy"};
+  navigator.geolocation.getCurrentPosition(p=>{fin();const c=p.coords;if(mapa)mapa.setView([c.latitude,c.longitude],17);
+    if(c.accuracy>100)avisar("Ubicación aproximada ("+Math.round(c.accuracy)+" m). Podés mover la marca después.");
+    nuevaEn(c.latitude,c.longitude)},
+    e=>{fin();avisar(e.code===1?"Falta el permiso de ubicación para esta página":"No se pudo obtener la ubicación. Fijate que el GPS esté prendido.")},
+    {enableHighAccuracy:true,timeout:15000,maximumAge:10000});
+}
+
+// ---------- Formulario y detalle ----------
+function abrirForm(v){
+  pedidoDir++;actual=v;const f=$("form").elements;
+  $("titulo").textContent=v.id?"Editar visita":"Nueva visita";
+  f.direccion.placeholder="";
+  for(const k of["direccion","cliente","telefono","notas"])f[k].value=v[k]||"";
+  f.trabajo.value=v.trabajo||TRABAJOS[0];f.estado.value=v.estado||"hecho";f.fecha.value=v.fecha||hoy();
+  $("dlg").showModal();
+}
+$("form").onsubmit=e=>{
+  e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
+  for(const k in d)d[k]=d[k].trim();
+  if(!d.direccion)return avisar("Falta la dirección");
+  const v=limpiar({...actual,...d}),existe=visitas.some(x=>x.id===v.id);
+  if(guardar(existe?visitas.map(x=>x.id===v.id?v:x):[...visitas,v])){$("dlg").close();avisar("Visita guardada")}
+};
+function whatsapp(t){let n=t.replace(/\D/g,"").replace(/^0+/,"");if(!n.startsWith("54"))n="549"+n;return"https://wa.me/"+n}
+function resumen(v){
+  const c=document.createDocumentFragment();
+  c.append(el("h3",v.direccion));if(v.cliente)c.append(el("p",v.cliente));
+  const p=el("p",v.trabajo+" · "+fechaLinda(v.fecha)+" · ");p.append(el("span",ESTADOS[v.estado],"estado "+v.estado));c.append(p);
+  if(v.notas)c.append(el("p",v.notas,"nota"));return c;
+}
+function verDetalle(id){
+  const v=visitas.find(x=>x.id===id);if(!v)return;
+  const d=$("detalle"),cerrar=()=>$("det").close();
+  const ir=el("div",null,"fila");ir.append(enlace("Cómo llegar","https://www.google.com/maps/dir/?api=1&destination="+v.lat+","+v.lon));
+  if(v.telefono)ir.append(enlace("Llamar","tel:"+v.telefono.replace(/[^\d+]/g,"")),enlace("WhatsApp",whatsapp(v.telefono)));
+  const mas=el("div",null,"fila");
+  mas.append(boton("Editar",()=>{cerrar();abrirForm(v)}),
+    boton("Otra visita acá",()=>{cerrar();abrirForm({...v,id:"",fecha:hoy(),notas:"",estado:"hecho"})}),
+    boton("Borrar",()=>{if(confirm("¿Borrar la visita a "+v.direccion+"? No se puede deshacer.")&&guardar(visitas.filter(x=>x.id!==id)))cerrar()},"mal"),
+    boton("Cerrar",cerrar));
+  d.replaceChildren(resumen(v),ir,mas);$("det").showModal();
+}
+const normal=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+function dibujarLista(){
+  const q=normal($("filtro").value.trim()),fe=$("festado").value,ft=$("ftrabajo").value;
+  const r=visitas.filter(v=>(!fe||v.estado===fe)&&(!ft||v.trabajo===ft)&&(!q||normal([v.direccion,v.cliente,v.telefono,v.notas].join(" ")).includes(q))).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  $("cuenta").textContent=visitas.length?r.length+(r.length===1?" visita":" visitas"):"Todavía no hay visitas. Marcá la primera desde el mapa.";
+  $("cartas").replaceChildren(...r.map(v=>{const c=el("article",null,"carta"),f=el("div",null,"fila");c.append(resumen(v));
+    f.append(boton("Ver en el mapa",()=>{vista("vmapa");if(mapa)mapa.setView([v.lat,v.lon],17)}),boton("Abrir",()=>verDetalle(v.id)));c.append(f);return c}));
+}
+
+// ---------- Copias ----------
+function descargar(nombre,texto,tipo){const a=el("a");a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$("exportar").onclick=()=>{if(!visitas.length)return avisar("No hay visitas para guardar");descargar("visitas-"+hoy()+".json",JSON.stringify(visitas,null,1),"application/json");localStorage.setItem(CLAVE_COPIA,hoy());vista("datos")};
+$("importar").onclick=()=>$("archivo").click();
+$("archivo").onchange=async e=>{
+  const a=e.target.files[0];e.target.value="";if(!a)return;
+  try{const d=JSON.parse(await a.text());if(!Array.isArray(d))throw 0;
+    const buenas=d.map(limpiar).filter(Boolean);if(!buenas.length)throw 0;
+    if(!confirm("La copia tiene "+buenas.length+" visitas. Se suman a las que ya tenés; si una se repite, queda la de la copia. ¿Seguir?"))return;
+    const m=new Map(visitas.map(v=>[v.id,v]));buenas.forEach(v=>m.set(v.id,v));if(guardar([...m.values()]))avisar("Copia recuperada");
+  }catch(x){avisar("Ese archivo no es una copia válida")}
+};
+$("csv").onclick=()=>{
+  if(!visitas.length)return avisar("No hay visitas para descargar");
+  const c=x=>{x=String(x);if(/^[=+\-@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
+  const filas=[["Fecha","Dirección","Cliente","Teléfono","Trabajo","Estado","Notas","Mapa"],...visitas.map(v=>[fechaLinda(v.fecha),v.direccion,v.cliente,v.telefono,v.trabajo,ESTADOS[v.estado],v.notas,"https://www.google.com/maps?q="+v.lat+","+v.lon])];
+  descargar("visitas-"+hoy()+".csv","\ufeff"+filas.map(f=>f.map(c).join(";")).join("\r\n"),"text/csv;charset=utf-8");
+};
+
+for(const t of TRABAJOS){$("ftrabajo").append(new Option(t,t));$("form").elements.trabajo.append(new Option(t,t))}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>vista(b.dataset.v));
+$("buscar").onclick=buscar;$("q").onkeydown=e=>{if(e.key==="Enter")buscar()};
+$("aca").onclick=marcarAca;$("cancelar").onclick=()=>$("dlg").close();
+for(const i of["filtro","festado","ftrabajo"])$(i).oninput=dibujarLista;
+leer();iniciarMapa();dibujar();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+</script>
+</body>
+</html>
